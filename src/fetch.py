@@ -82,6 +82,9 @@ def render(node, base, out):
     if tag == "tr" and (row := cells(node, base)) is not None:
         if any(row):
             out.append("\n| " + " | ".join(row))
+        # Text after the row starts a new line, so that it isn't read as part of the last cell.
+        if (node.tail or "").strip():
+            out.append("\n")
         return
     if tag == "br":
         out.append("\n")
@@ -91,6 +94,9 @@ def render(node, base, out):
         out.append("\n\n" + "#" * int(tag[1]) + " ")
     elif tag == "li":
         out.append("\n- ")
+    elif tag == "tr":
+        # A row that isn't one line starts a new line, so that its text doesn't join the row above.
+        out.append("\n")
 
     start = len(out)
     out.append(inline(node.text))
