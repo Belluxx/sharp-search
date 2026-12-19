@@ -7,6 +7,7 @@ Usage: server.py [--http] [--no-fallbacks]
 
 import json
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -67,6 +68,12 @@ TOOLS = [
 
 class ToolError(Exception):
     """An error message for the agent."""
+
+
+def untrusted(text):
+    """Escape embedded delimiters and leave blank lines so Markdown still renders."""
+    text = re.sub(r"(?i)<(?=\s*(?:/\s*)?untrusted-web-content)", "&lt;", text)
+    return f"<untrusted-web-content>\n\n{text}\n\n</untrusted-web-content>"
 
 
 # MARK: Search
@@ -140,7 +147,7 @@ def search_text(body, limit):
         title, snippet = clean(item.get("title")), clean(item.get("content"))
         blocks.append("\n".join([f"{rank}. {title or item['url']}", f"   {item['url']}"] + ([f"   {snippet}"] if snippet else [])))
     if blocks:
-        return "\n\n".join(blocks)
+        return untrusted("\n\n".join(blocks))
     silent = [": ".join(map(str, pair)) for pair in answer.get("unresponsive_engines") or [] if isinstance(pair, list) and pair]
     return f"No results found. Engines that failed: {'; '.join(silent)}" if silent else "No results found"
 
@@ -163,10 +170,16 @@ def page_part(address, offset):
                 pages.popitem(last=False)
     text = page["text"]
     start = min(max(0, offset), len(text))
+    if start > 0 and start == len(text):
+        return "(offset is past the end of the page)"
     end = min(len(text), start + PAGE_CHARACTERS)
-    part = text[start:end] or ("(offset is past the end of the page)" if start > 0 else "(the page has no text)")
+    part = text[start:end]
     if start == 0:
-        part = (f"# {page['title']}\n" if page["title"] else "") + f"{page['url']}\n\n{part}"
+        header = (f"# {page['title']}\n" if page["title"] else "") + page["url"]
+        if not text:
+            return untrusted(header) + "\n\n(the page has no text)"
+        part = f"{header}\n\n{part}"
+    part = untrusted(part)
     if end < len(text):
         part += f"\n\n[Characters {start}-{end} of {len(text)}. Use offset={end} to continue]"
     return part
